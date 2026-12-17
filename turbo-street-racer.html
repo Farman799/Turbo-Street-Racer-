@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Turbo Street Racer</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101820;color:#fff;font-family:system-ui,Arial,sans-serif;display:flex;justify-content:center;padding:20px}
+.game{width:min(100%,460px);display:flex;flex-direction:column;gap:12px}
+h1{text-align:center;margin:4px 0;font-size:27px}.hud{display:flex;gap:8px}.stat{background:#202d38;border:1px solid #40505c;border-radius:10px;padding:9px 12px;flex:1}.stat small{display:block;color:#b6c5ce;font-size:11px}.stat strong{font-size:21px;font-variant-numeric:tabular-nums}
+.stage{position:relative;background:#18251f;border-radius:14px;overflow:hidden}canvas{display:block;width:100%;height:auto;touch-action:none}
+.overlay{position:absolute;inset:0;background:#07130dcc;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:22px}.overlay .emoji{font-size:55px}.overlay h2{font-size:29px;margin:8px}.overlay p{line-height:1.6;color:#e4edf2}
+button{border:1px solid #52616c;border-radius:12px;padding:12px 16px;font-weight:800;background:#263744;color:white;touch-action:manipulation;font-size:16px}button.primary{background:#078bd2;border-color:#078bd2}.controls{display:flex;justify-content:center;gap:18px}.controls button{width:100px;font-size:24px}.actions{display:flex;gap:10px}.actions button{flex:1}.hint{text-align:center;color:#b6c5ce;font-size:12px}
+</style>
+</head>
+<body>
+<main class="game">
+<h1>🏁 TURBO STREET RACER</h1>
+<div class="hud"><div class="stat"><small>SCORE</small><strong id="score">0</strong></div><div class="stat"><small>BEST</small><strong id="best">0</strong></div><div class="stat"><small>SPEED</small><strong id="speed">1.0x</strong></div></div>
+<div class="stage">
+<canvas id="game" width="400" height="620" aria-label="Car racing game"></canvas>
+<div class="overlay" id="overlay"><div class="emoji">🏎️</div><h2>TURBO RACER</h2><p id="message">Avoid traffic. Stay on the road. Beat your high score!</p><button class="primary" id="start">START RACE ▶</button></div>
+</div>
+<div class="controls"><button id="left" aria-label="Steer left">◀</button><button id="right" aria-label="Steer right">▶</button></div>
+<div class="hint">Use ← → arrow keys or A / D to steer. On mobile, hold the steering buttons.</div>
+<div class="actions"><button id="pause">Ⅱ Pause</button><button id="restart">↻ Restart</button></div>
+</main>
+<script>
+(()=>{
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d'),$=id=>document.getElementById(id);
+const W=400,H=620;let player={x:180,y:500},traffic=[],score=0,best=0,speed=1,frame=0,running=false,paused=false,over=false,left=false,right=false,raf=0,roadOffset=0;
+try{best=Number(localStorage.getItem('turboBest')||0)}catch(e){}$('best').textContent=best;
+function car(x,y,color,playerCar=false){
+ctx.fillStyle='rgba(0,0,0,.3)';ctx.fillRect(x+4,y+7,34,60);ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x,y,36,64,9);ctx.fill();
+ctx.fillStyle=playerCar?'#a8eaff':'#252a34';ctx.beginPath();ctx.roundRect(x+6,y+11,24,19,5);ctx.fill();ctx.fillStyle=playerCar?'#c4f2ff':'#59606b';ctx.fillRect(x+7,y+39,22,12);
+ctx.fillStyle='#fef3c7';ctx.fillRect(x+3,y+3,8,5);ctx.fillRect(x+25,y+3,8,5);ctx.fillStyle='#ff5252';ctx.fillRect(x+3,y+55,8,5);ctx.fillRect(x+25,y+55,8,5);
+ctx.fillStyle='#15191f';ctx.fillRect(x-3,y+12,5,13);ctx.fillRect(x+34,y+12,5,13);ctx.fillRect(x-3,y+42,5,13);ctx.fillRect(x+34,y+42,5,13);
+}
+function draw(){
+ctx.clearRect(0,0,W,H);ctx.fillStyle='#22613c';ctx.fillRect(0,0,W,H);ctx.fillStyle='#34383e';ctx.fillRect(40,0,320,H);
+ctx.fillStyle='#f7f1dc';ctx.fillRect(44,0,5,H);ctx.fillRect(351,0,5,H);ctx.fillStyle='#d7d7d7';
+for(let y=-40+(roadOffset%80);y<H;y+=80)for(let x of [143,253])ctx.fillRect(x,y,5,42);
+for(let y=-30+(roadOffset%65);y<H;y+=65){ctx.fillStyle='#f4dc70';ctx.fillRect(22,y,10,29);ctx.fillRect(368,y,10,29)}
+traffic.forEach(t=>car(t.x,t.y,t.color));car(player.x,player.y,'#0aa5ff',true);
+}
+function update(){
+if(!running||paused)return;frame++;speed=1+Math.min(5,score/300);roadOffset+=5+speed*1.5;
+if(left)player.x-=5.5;if(right)player.x+=5.5;player.x=Math.max(52,Math.min(312,player.x));
+if(frame%Math.max(24,65-Math.floor(speed*7))===0){const lanes=[75,130,185,240,295],lane=lanes[Math.floor(Math.random()*lanes.length)];traffic.push({x:lane,y:-75,color:['#f04444','#ffb02e','#b56aff','#e8e8e8','#25c58a'][Math.floor(Math.random()*5)]})}
+traffic.forEach(t=>t.y+=3.5+speed*1.5);traffic=traffic.filter(t=>t.y<H+80);
+for(const t of traffic)if(player.x+34>t.x+3&&player.x+3<t.x+33&&player.y+57>t.y+5&&player.y+7<t.y+59){endGame();return}
+score++;$('score').textContent=score;$('speed').textContent=speed.toFixed(1)+'x';draw();raf=requestAnimationFrame(update);
+}
+function start(){cancelAnimationFrame(raf);score=0;frame=0;speed=1;traffic=[];roadOffset=0;player.x=180;over=false;paused=false;running=true;$('score').textContent='0';$('speed').textContent='1.0x';$('overlay').style.display='none';$('pause').textContent='Ⅱ Pause';update()}
+function endGame(){running=false;over=true;cancelAnimationFrame(raf);if(score>best){best=score;$('best').textContent=best;try{localStorage.setItem('turboBest',best)}catch(e){}}$('message').innerHTML='💥 CRASH!<br>Your score: <b>'+score+'</b><br>Best score: <b>'+best+'</b>';$('start').textContent='RACE AGAIN ▶';$('overlay').style.display='flex';draw()}
+function pause(){if(!running)return;paused=!paused;$('pause').textContent=paused?'▶ Resume':'Ⅱ Pause';if(paused){cancelAnimationFrame(raf);draw()}else update()}
+$('start').addEventListener('click',start);$('restart').addEventListener('click',start);$('pause').addEventListener('click',pause);
+function bind(id,set){const b=$(id);b.addEventListener('pointerdown',e=>{e.preventDefault();set(true)});['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>set(false)))}
+bind('left',v=>left=v);bind('right',v=>right=v);
+function key(e,v){if(e.key==='ArrowLeft'||e.key.toLowerCase()==='a')left=v;if(e.key==='ArrowRight'||e.key.toLowerCase()==='d')right=v;if(e.key===' '&&v){e.preventDefault();pause()}}
+window.addEventListener('keydown',e=>key(e,true));window.addEventListener('keyup',e=>key(e,false));document.addEventListener('visibilitychange',()=>{if(document.hidden&&running&&!paused)pause()});draw();
+})();
+</script>
+</body>
+</html>
